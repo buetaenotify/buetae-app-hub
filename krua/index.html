@@ -48,6 +48,7 @@ tr.on td{background:var(--tint)}
 .pr:focus{outline:0;border-color:var(--c)}.pr.chg{border-color:#d99a00;background:#fff7dd}
 .un{width:100%;min-height:44px;border:1.5px dashed #aab5d1;border-radius:8px;font-weight:600;color:var(--c);padding:0 2px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:-2px 0 14px}.chips button{min-height:40px;padding:0 14px;border-radius:20px;background:var(--tint);color:var(--cd);font-weight:600}.chips [aria-pressed=true]{background:var(--c);color:#fff}
+.conv{margin:-4px 0 14px;font-weight:600;color:var(--c);min-height:1.5em}
 .hint{color:var(--mute);font-size:14px;padding:10px 12px;margin:0}
 .more{width:100%;min-height:52px;color:var(--c);font-weight:600}
 #bar{background:var(--cd);color:#fff;transition:background .2s}
@@ -125,7 +126,8 @@ const p2=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
 const td=s=>{const a=s.split('-');return +a[2]+' '+MS[a[1]-1]+' '+(+a[0]+543)};
 let seq=0;const uid=()=>Date.now().toString(36)+(seq++).toString(36)+Math.random().toString(36).slice(2,6);
-const blank=()=>({id:uid(),name:'',price:0,unit:''});
+const blank=()=>({id:uid(),name:'',price:0,unit:'',wunit:'',per:1});
+const mig=d=>{d.items.forEach(i=>{if(!i.wunit)i.wunit=i.unit;if(!fin(i.per)||i.per<=0)i.per=1});return d};
 const fresh=()=>({app:'krua',v:1,recs:[],items:[['ข้าวสาร',20,'กก.'],['เกล็ดขนมปัง',50,'ถุง'],['แป้ง Otis',21,'ถุง'],['ซอสโอชา',30,'ถุง'],['น้ำมะนาว',23,'ถุง'],['น้ำตาล',26,'ถุง'],['น้ำปลา',20,'ขวด'],['เกลือ',5,'ถุง'],['กระดาษห่อ',65,'กก.'],['ช้อน',15,'ถุง']].map(a=>({id:uid(),name:a[0],price:a[1],unit:a[2]})).concat([blank(),blank(),blank()])});
 const fin=x=>typeof x==='number'&&isFinite(x);
 const parse=t=>{try{const d=JSON.parse(t);
@@ -133,12 +135,14 @@ const parse=t=>{try{const d=JSON.parse(t);
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);return true}catch(e){return v===undefined?null:false}};
 let db=(N?parse(N.load(0))||parse(N.load(1)):parse(ls('krua')));
 const first=!db;if(first)db=fresh();
+mig(db);
 const write=()=>{const s=JSON.stringify(db);return N?N.save(s):ls('krua',s)};
 if(first)write();
 let draft={in:{},out:{},pr:{}};try{const d=JSON.parse(ls(DK));if(d&&d.in&&d.out)draft=d}catch(e){}
 draft.pr=draft.pr||{};
 let tab='in',day=null,mode='m',cur=today().slice(0,7);
-const stock=()=>{const m={};db.recs.forEach(r=>r.lines.forEach(l=>{m[l.id]=r3((m[l.id]||0)+(r.type==='out'?-l.qty:l.qty))}));return m};
+// สต๊อกนับเป็นหน่วยเบิก: รับ 1 กระสอบ (per 15) = +15 กก.
+const stock=()=>{const m={};db.recs.forEach(r=>r.lines.forEach(l=>{m[l.id]=r3((m[l.id]||0)+(r.type==='out'?-1:1)*l.qty*(l.per||1))}));return m};
 // เปลี่ยนข้อมูล: ตรวจสต๊อกไม่ติดลบ, บันทึกลงเครื่อง, ถ้าไม่สำเร็จคืนค่าเดิม
 const commit=fn=>{$('toast').hidden=true;const old=JSON.stringify(db);fn();const s=stock(),b=db.items.find(i=>i.name&&(s[i.id]||0)<0);
   if(b){db=JSON.parse(old);return 'ทำไม่ได้ เพราะ'+b.name+'ในสต๊อกจะติดลบ '+fq(-s[b.id])+' '+b.unit}
@@ -160,9 +164,9 @@ function form(){
   if(o&&!rows.length){$('view').innerHTML=h+'<div class="empty">ยังไม่มีของในสต๊อก<br>บันทึกที่หน้า "รับของ" ก่อน แล้วรายการจะมาที่นี่เอง</div>';calc(s);return}
   h+='<table class="sheetT"><thead><tr><th class="n">ที่</th><th class="i">รายการ</th><th class="p">'+(o?'หน่วย':'ราคา/<br>หน่วย')+'</th><th class="s">สต๊อก</th><th class="q">'+(o?'จำนวน<br>ที่เบิก':'จำนวน<br>ที่รับ')+'</th></tr></thead><tbody>'+
   rows.map(({i,k},n)=>i.name?'<tr data-i="'+k+'"><td class="n">'+(n+1)+'</td><td class="i"><button class="nm" data-edit="'+k+'">'+esc(i.name)+'<small data-sub></small></button></td><td class="p">'+
-    (o?'<button class="un" data-edit="'+k+'" aria-label="เปลี่ยนหน่วย'+esc(i.name)+'">'+esc(i.unit)+'</button>'
+    (o?'<button class="un" data-edit="'+k+'" aria-label="เปลี่ยนหน่วยเบิก'+esc(i.name)+'">'+esc(i.wunit)+'</button>'
       :'<input class="pr" inputmode="decimal" autocomplete="off" maxlength="8" aria-label="ราคาต่อหน่วย'+esc(i.name)+'" value="'+esc(draft.pr[i.id]!=null?draft.pr[i.id]:i.price)+'"><small>/'+esc(i.unit)+'</small>')+
-    '</td><td class="s"><b data-st></b><small data-was></small></td><td class="q"><div class="qty"><input inputmode="decimal" enterkeyhint="next" autocomplete="off" maxlength="8" placeholder="0" aria-label="จำนวน'+esc(i.name)+'" value="'+esc(draft[tab][i.id]||'')+'"><button data-plus aria-label="เพิ่ม'+esc(i.name)+' 1 '+esc(i.unit)+'">+</button></div></td></tr>'
+    '</td><td class="s"><b data-st></b><small data-was></small></td><td class="q"><div class="qty"><input inputmode="decimal" enterkeyhint="next" autocomplete="off" maxlength="8" placeholder="0" aria-label="จำนวน'+esc(i.name)+'" value="'+esc(draft[tab][i.id]||'')+'"><button data-plus aria-label="เพิ่ม'+esc(i.name)+' 1 '+esc(o?i.wunit:i.unit)+'">+</button></div></td></tr>'
    :'<tr class="blank"><td class="n">'+(k+1)+'</td><td class="i" colspan="4"><button class="nm" data-edit="'+k+'">แตะเพื่อเพิ่มรายการ</button></td></tr>').join('')+'</tbody></table>'+
   (o?(hid?'<p class="hint">แสดงเฉพาะของที่มีในสต๊อก ซ่อน '+hid+' รายการที่หมด</p>':''):'<button class="more" id="more">เพิ่มแถวว่าง</button>');
   $('view').innerHTML=h;
@@ -172,15 +176,15 @@ function form(){
 function calc(s){
   s=s||stock();let t=0,n=0,bad='';const o=tab==='out';
   document.querySelectorAll('tr[data-i]').forEach(tr=>{
-    const i=db.items[tr.dataset.i],raw=tr.querySelector('.qty input').value,q=raw.trim()?num(raw):0,h=s[i.id]||0,on=q>0,a=r3(h+(o?-1:1)*(q||0));
-    const pe=tr.querySelector('.pr'),p=pe?(pe.value.trim()?num(pe.value):null):i.price;
+    const i=db.items[tr.dataset.i],raw=tr.querySelector('.qty input').value,q=raw.trim()?num(raw):0,h=s[i.id]||0,on=q>0,a=r3(h+(o?-(q||0):(q||0)*i.per));
+    const pe=tr.querySelector('.pr'),p=pe?(pe.value.trim()?num(pe.value):null):i.price/i.per;
     tr.className=on?'on':'';
     if(pe)pe.classList.toggle('chg',p!==null&&p!==i.price);
-    if(q===null)bad=bad||'จำนวน'+i.name+'ไม่ใช่ตัวเลข';else if(on&&p===null)bad=bad||'ราคา'+i.name+'ไม่ใช่ตัวเลข';else if(a<0)bad=bad||i.name+'มีแค่ '+fq(h)+' '+i.unit;
+    if(q===null)bad=bad||'จำนวน'+i.name+'ไม่ใช่ตัวเลข';else if(on&&p===null)bad=bad||'ราคา'+i.name+'ไม่ใช่ตัวเลข';else if(a<0)bad=bad||i.name+'มีแค่ '+fq(h)+' '+i.wunit;
     if(on){n++;t+=r2(q*(p||0))}
-    const sb=tr.querySelector('[data-sub]');sb.textContent=on?fb(q*(p||0))+' บาท':o?fb(i.price)+' บาท/'+i.unit:'';sb.className=on?'hot':'';
+    const sb=tr.querySelector('[data-sub]');sb.textContent=on?fb(q*(p||0))+' บาท':o?fb(i.price/i.per)+' บาท/'+i.wunit:i.per!==1||i.wunit!==i.unit?'1 '+i.unit+' = '+fq(i.per)+' '+i.wunit:'';sb.className=on?'hot':'';
     const st=tr.querySelector('[data-st]');st.textContent=fq(a);st.className=on?'hot':'';
-    tr.querySelector('[data-was]').textContent=on?'เดิม '+fq(h):'';
+    tr.querySelector('[data-was]').textContent=on?'เดิม '+fq(h):i.wunit;
   });
   $('totL').textContent=bad||(o?'มูลค่าที่เบิก (ราคารับล่าสุด)':'รวมราคาครั้งนี้')+(n?' ('+n+' รายการ)':'');
   $('tot').innerHTML=fb(t)+'<span>บาท</span>';$('tot').className=fb(t).length>8?'l':'';
@@ -190,7 +194,7 @@ const keep=()=>{document.querySelectorAll('tr[data-i]').forEach(tr=>{const it=db
   if(v)draft[tab][it.id]=v;else delete draft[tab][it.id];
   if(pe){if(pe.value.trim()===String(it.price))delete draft.pr[it.id];else draft.pr[it.id]=pe.value}});ls(DK,JSON.stringify(draft))};
 $('save').onclick=()=>{
-  const t=tab,lines=db.items.filter(i=>i.name&&num(draft[t][i.id]||'')>0).map(i=>({id:i.id,name:i.name,unit:i.unit,price:t==='in'?pr(i):i.price,qty:num(draft[t][i.id])}));
+  const t=tab,lines=db.items.filter(i=>i.name&&num(draft[t][i.id]||'')>0).map(i=>({id:i.id,name:i.name,unit:t==='in'?i.unit:i.wunit,price:t==='in'?pr(i):Math.round(i.price/i.per*1e4)/1e4,qty:num(draft[t][i.id]),per:t==='in'?i.per:1}));
   if(!lines.length||lines.some(l=>l.price===null))return;
   // ราคาที่รับครั้งนี้กลายเป็นราคาล่าสุด ใช้กับหน้าเบิกและการรับครั้งหน้า
   const rec={id:uid(),type:t,date:day||today(),ts:Date.now(),lines},e=commit(()=>{db.recs.push(rec);if(t==='in')lines.forEach(l=>{db.items.find(i=>i.id===l.id).price=l.price})});
@@ -202,12 +206,12 @@ $('save').onclick=()=>{
 function hist(){
   const y=cur.slice(0,4),key=mode==='m'?cur:y,rs=db.recs.filter(r=>r.date.indexOf(key)===0).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.ts-a.ts);
   const ins=rs.filter(r=>r.type==='in'),sum=ins.reduce((a,r)=>a+lineSum(r),0),by={};
-  rs.forEach(r=>{if(r.type!=='adj')r.lines.forEach(l=>{const b=by[l.id]||(by[l.id]={n:l.name,u:l.unit,i:0,o:0,b:0});if(r.type==='in'){b.i+=l.qty;b.b+=r2(l.qty*l.price)}else b.o+=l.qty})});
+  rs.forEach(r=>{if(r.type!=='adj')r.lines.forEach(l=>{const b=by[l.id]||(by[l.id]={n:l.name,iu:'',ou:'',i:0,o:0,b:0});const k=r.type==='in'?'iu':'ou';if(b[k]&&b[k]!==l.unit)b.mix=1;else b[k]=l.unit;if(r.type==='in'){b.i+=l.qty;b.b+=r2(l.qty*l.price)}else b.o+=l.qty})});
   const ks=Object.keys(by).map(k=>by[k]).sort((a,b)=>b.b-a.b);
   let h='<div class="seg"><button data-m="m" aria-pressed="'+(mode==='m')+'">รายเดือน</button><button data-m="y" aria-pressed="'+(mode==='y')+'">รายปี</button></div><div class="per"><button data-go="-1" aria-label="ก่อนหน้า">‹</button><b>'+(mode==='m'?MF[cur.slice(5)-1]+' '+(+y+543):'พ.ศ. '+(+y+543))+'</b><button data-go="1" aria-label="ถัดไป">›</button></div><div class="sum"><strong>'+fb(sum)+' <span>บาท</span></strong>ยอดซื้อจากการรับของ '+ins.length+' ครั้ง</div>';
   if(mode==='y'){const m=MS.map((_,k)=>ins.filter(r=>+r.date.slice(5,7)===k+1).reduce((a,r)=>a+lineSum(r),0)),mx=Math.max.apply(0,m)||1;
     h+='<h2>ยอดซื้อแต่ละเดือน (บาท)</h2><div class="bars">'+m.map((v,k)=>'<button data-mo="'+p2(k+1)+'"><span>'+MS[k]+'</span><u><i style="width:'+v/mx*100+'%"></i></u><b class="'+(v?'':'z')+'">'+fb(v)+'</b></button>').join('')+'</div>'}
-  if(ks.length)h+='<h2>แยกตามสินค้า</h2><table class="rep"><tr><th>รายการ</th><th>รับ</th><th>เบิก</th><th>ซื้อ (บาท)</th></tr>'+ks.map(b=>'<tr><td>'+esc(b.n)+'<small>'+esc(b.u)+'</small></td><td>'+fq(b.i)+'</td><td>'+fq(b.o)+'</td><td><b>'+fb(b.b)+'</b></td></tr>').join('')+'</table>';
+  if(ks.length)h+='<h2>แยกตามสินค้า</h2><table class="rep"><tr><th>รายการ</th><th>รับ</th><th>เบิก</th><th>ซื้อ (บาท)</th></tr>'+ks.map(b=>'<tr><td>'+esc(b.n)+(b.mix?'<small>ช่วงนี้มีการเปลี่ยนหน่วย ดูรายละเอียดในบันทึกแต่ละครั้ง</small>':'')+'</td><td>'+(b.i?fq(b.i)+'<small>'+esc(b.iu)+'</small>':'-')+'</td><td>'+(b.o?fq(b.o)+'<small>'+esc(b.ou)+'</small>':'-')+'</td><td><b>'+fb(b.b)+'</b></td></tr>').join('')+'</table>';
   if(mode==='m'&&rs.length)h+='<h2>บันทึกแต่ละครั้ง</h2>'+rs.map(r=>'<button class="rec '+(r.type==='out'?'o':r.type==='adj'?'a':'')+'" data-rec="'+esc(r.id)+'"><span><b>'+(r.type==='in'?'รับของ ':r.type==='out'?'เบิกใช้ ':'ปรับยอดสต๊อก ')+td(r.date)+'</b><small>'+r.lines.map(l=>esc(l.name)+' '+(r.type==='adj'&&l.qty>0?'+':'')+fq(l.qty)+' '+esc(l.unit)).join(', ')+'</small></span><span class="amt">'+(r.type==='adj'?'':fb(lineSum(r))+' บาท')+'</span></button>').join('');
   if(!rs.length)h+='<div class="empty">'+(mode==='m'?'เดือนนี้':'ปีนี้')+'ยังไม่มีบันทึก<br>ไปที่ "รับของ" เพื่อบันทึกครั้งแรก หรือกด ‹ ดูช่วงก่อนหน้า</div>';
   $('view').innerHTML=h;
@@ -225,7 +229,7 @@ const late=()=>{if(N||!db.recs.length)return false;const t=+ls('krua-bk')||Math.
 window.onExported=ok=>toast(ok?'บันทึกไฟล์แล้ว':'บันทึกไฟล์ไม่สำเร็จ ลองเลือกที่เก็บอื่น');
 window.onImport=t=>{const d=parse(t);if(!d){toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของครัวของฉัน');return}
   open('<h2>กู้คืนข้อมูลจากไฟล์นี้</h2><p>ในไฟล์มี '+d.recs.length+' บันทึก จะแทนที่ข้อมูลในเครื่องตอนนี้ซึ่งมี '+db.recs.length+' บันทึก</p><div class="btns"><button data-close>ยกเลิก</button><button class="go" id="ok">กู้คืน</button></div>');
-  $('ok').onclick=()=>{const e=commit(()=>{db=d});close();if(!e){draft={in:{},out:{},pr:{}};ls(DK,JSON.stringify(draft))}render();toast(e||'กู้คืนข้อมูลแล้ว',!e)}};
+  $('ok').onclick=()=>{const e=commit(()=>{db=mig(d)});close();if(!e){draft={in:{},out:{},pr:{}};ls(DK,JSON.stringify(draft))}render();toast(e||'กู้คืนข้อมูลแล้ว',!e)}};
 const csv=()=>{const c=v=>{v=String(v);if(/^[=+\-@]/.test(v)&&isNaN(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   return '﻿'+[['วันที่','ประเภท','รายการ','จำนวน','หน่วย','ราคาต่อหน่วย','รวมเงิน']].concat(...db.recs.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts).map(r=>r.lines.map(l=>[r.date,{in:'รับของ',out:'เบิกใช้',adj:'ปรับยอด'}[r.type],l.name,l.qty,l.unit,r.type==='adj'?'':l.price,r.type==='adj'?'':r2(l.qty*l.price)]))).map(r=>r.map(c).join(',')).join('\r\n')};
 
@@ -234,13 +238,25 @@ $('dim').onclick=e=>{if(e.target===$('dim')||e.target.closest('[data-close]'))cl
 const fail=m=>{let p=$('dlg').querySelector('.err');if(!p){p=document.createElement('p');p.className='err';$('dlg').querySelector('.btns').before(p)}p.textContent=m};
 function editItem(k){
   const i=db.items[k],h=stock()[i.id]||0,is=!!i.name;
-  open('<h2>'+(is?'แก้ไขรายการ':'เพิ่มรายการที่ '+(k+1))+'</h2><label class="f">ชื่อสินค้า<input id="fn" maxlength="40" autocomplete="off" value="'+esc(i.name)+'"></label><div class="two"><label class="f">ราคารับล่าสุดต่อหน่วย (บาท)<input id="fp" inputmode="decimal" value="'+(is?i.price:'')+'"></label><label class="f">หน่วย<input id="fu" maxlength="10" placeholder="ถุง ขวด กก." value="'+esc(i.unit)+'"></label></div><div class="chips">'+UNITS.map(u=>'<button data-u="'+u+'" aria-pressed="'+(u===i.unit)+'">'+u+'</button>').join('')+'</div><label class="f">'+(is?'จำนวนในสต๊อกที่นับได้จริง':'ของที่มีอยู่แล้วในสต๊อก')+'<input id="fs" inputmode="decimal" value="'+h+'"></label><small>ถ้าเปลี่ยนหน่วย ให้แก้ราคาและสต๊อกให้ตรงกับหน่วยใหม่ด้วย บันทึกเก่าไม่เปลี่ยน</small><div class="btns">'+(is?'<button class="bad" id="del">ลบรายการ</button>':'<button data-close>ยกเลิก</button>')+'<button class="go" id="ok">บันทึก</button></div>');
+  const ch=f=>'<div class="chips" data-for="'+f+'">'+UNITS.map(u=>'<button data-u="'+u+'">'+u+'</button>').join('')+'</div>';
+  open('<h2>'+(is?'แก้ไขรายการ':'เพิ่มรายการที่ '+(k+1))+'</h2><label class="f">ชื่อสินค้า<input id="fn" maxlength="40" autocomplete="off" value="'+esc(i.name)+'"></label>'+
+    '<div class="two"><label class="f">หน่วยรับ (ตอนซื้อ)<input id="fu" maxlength="10" placeholder="กระสอบ ถุง" value="'+esc(i.unit)+'"></label><label class="f">ราคาต่อหน่วยรับ (บาท)<input id="fp" inputmode="decimal" value="'+(is?i.price:'')+'"></label></div>'+ch('fu')+
+    '<div class="two"><label class="f">หน่วยเบิก (ตอนใช้)<input id="fw" maxlength="10" placeholder="กก." value="'+esc(i.wunit)+'"></label><label class="f"><span id="fxl"></span><input id="fx" inputmode="decimal" value="'+i.per+'"></label></div>'+ch('fw')+
+    '<p class="conv" id="fxt"></p><label class="f"><span id="fsl"></span><input id="fs" inputmode="decimal" value="'+h+'"></label><small>ถ้าเปลี่ยนหน่วยเบิก ให้แก้จำนวนในสต๊อกให้ตรงด้วย บันทึกเก่าไม่เปลี่ยน</small><div class="btns">'+(is?'<button class="bad" id="del">ลบรายการ</button>':'<button data-close>ยกเลิก</button>')+'<button class="go" id="ok">บันทึก</button></div>');
+  const U=()=>$('fu').value.trim()||'หน่วย',W=()=>$('fw').value.trim()||U();
+  const upd=()=>{$('dlg').querySelectorAll('.chips').forEach(c=>c.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===$(c.dataset.for).value.trim())));
+    const x=num($('fx').value),p=num($('fp').value);$('fxl').textContent=W()+' ต่อ 1 '+U();
+    $('fxt').textContent=x>0?'1 '+U()+' = '+fq(x)+' '+W()+(p!==null&&W()!==U()?' · เบิก '+W()+'ละ '+fb(p/x)+' บาท':''):'';
+    $('fsl').textContent=(is?'จำนวนในสต๊อกที่นับได้จริง':'ของที่มีอยู่แล้วในสต๊อก')+' ('+W()+')'};
+  $('dlg').querySelectorAll('.chips button').forEach(b=>b.onclick=()=>{const f=b.parentNode.dataset.for;$(f).value=b.dataset.u;if(W()===U())$('fx').value=1;upd()});
+  ['fu','fw','fx','fp'].forEach(f=>$(f).oninput=upd);upd();
   if(!is)$('fn').focus();
-  const cs=$('dlg').querySelectorAll('[data-u]'),mark=()=>cs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===$('fu').value.trim()));
-  cs.forEach(b=>b.onclick=()=>{$('fu').value=b.dataset.u;mark()});$('fu').oninput=mark;
-  $('ok').onclick=()=>{const n=$('fn').value.trim(),p=num($('fp').value),u=$('fu').value.trim()||'หน่วย',s=num($('fs').value);
-    if(!n)return fail('ใส่ชื่อสินค้า');if(p===null)return fail('ใส่ราคาเป็นตัวเลข');if(s===null)return fail('ใส่จำนวนในสต๊อกเป็นตัวเลข');
-    const e=commit(()=>{const x=db.items[k];delete draft.pr[x.id];ls(DK,JSON.stringify(draft));x.name=n;x.price=p;x.unit=u;const d=r3(s-h);if(d)db.recs.push({id:uid(),type:'adj',date:today(),ts:Date.now(),lines:[{id:x.id,name:n,unit:u,price:p,qty:d}]})});
+  $('ok').onclick=()=>{const n=$('fn').value.trim(),p=num($('fp').value),u=U(),w=W(),x=num($('fx').value),s=num($('fs').value);
+    if(!n)return fail('ใส่ชื่อสินค้า');if(p===null)return fail('ใส่ราคาเป็นตัวเลข');
+    if(!(x>0))return fail('ใส่จำนวน'+w+'ใน 1 '+u+' เป็นตัวเลขมากกว่า 0');if(w===u&&x!==1)return fail('หน่วยรับกับหน่วยเบิกเหมือนกัน ช่องนี้ต้องเป็น 1');
+    if(s===null)return fail('ใส่จำนวนในสต๊อกเป็นตัวเลข');
+    const e=commit(()=>{const it=db.items[k];delete draft.pr[it.id];ls(DK,JSON.stringify(draft));it.name=n;it.price=p;it.unit=u;it.wunit=w;it.per=x;
+      const d=r3(s-h);if(d)db.recs.push({id:uid(),type:'adj',date:today(),ts:Date.now(),lines:[{id:it.id,name:n,unit:w,price:Math.round(p/x*1e4)/1e4,qty:d,per:1}]})});
     if(e)return fail(e);close();render();toast('บันทึกรายการแล้ว',true)};
   if(is)$('del').onclick=()=>{const e=commit(()=>{db.items[k]=blank()});if(e)return fail(e);close();render();toast('ลบ'+i.name+'แล้ว ประวัติเก่ายังอยู่',true)};
 }
