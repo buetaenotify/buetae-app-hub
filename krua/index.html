@@ -28,7 +28,7 @@ table{width:100%;border-collapse:collapse}
 .sheetT td{border-bottom:1px solid var(--line);padding:6px 2px;height:62px;text-align:right;vertical-align:middle;line-height:1.3}
 .sheetT .n{width:32px;text-align:center;color:var(--mute);font-size:14px}
 .sheetT .i{text-align:left;padding-left:4px}
-.p{width:54px}.s{width:58px}.q{width:116px}
+.p{width:70px}.s{width:52px}.q{width:108px}
 .sheetT td.q,.sheetT th.q{padding-right:8px}
 .sheetT th.q{text-align:center;padding-left:12px}
 .nm{display:block;width:100%;min-height:48px;text-align:left;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
@@ -44,6 +44,11 @@ tr.on td{background:var(--tint)}
 .qty button:active{background:var(--c);color:#fff}
 .wrap.full{padding:0 0 16px}
 .late{display:block;width:100%;min-height:48px;background:#ffe9a8;font-weight:600;padding:8px 12px}
+.pr{display:block;width:100%;height:42px;border:1.5px solid #aab5d1;border-radius:8px;text-align:right;padding:0 6px;font-size:16px;font-weight:600;background:#fff}
+.pr:focus{outline:0;border-color:var(--c)}.pr.chg{border-color:#d99a00;background:#fff7dd}
+.un{width:100%;min-height:44px;border:1.5px dashed #aab5d1;border-radius:8px;font-weight:600;color:var(--c);padding:0 2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:-2px 0 14px}.chips button{min-height:40px;padding:0 14px;border-radius:20px;background:var(--tint);color:var(--cd);font-weight:600}.chips [aria-pressed=true]{background:var(--c);color:#fff}
+.hint{color:var(--mute);font-size:14px;padding:10px 12px;margin:0}
 .more{width:100%;min-height:52px;color:var(--c);font-weight:600}
 #bar{background:var(--cd);color:#fff;transition:background .2s}
 #bar>div{max-width:640px;margin:0 auto;padding:10px 12px 10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -90,7 +95,7 @@ h2{font-size:18px;margin:20px 4px 8px}
 .err{color:var(--red);font-weight:600;margin:8px 0 0}
 #toast{position:fixed;left:12px;right:12px;bottom:170px;max-width:480px;margin:0 auto;background:var(--ink);color:#fff;border-radius:12px;padding:6px 6px 6px 16px;display:flex;align-items:center;justify-content:space-between;min-height:56px;z-index:12}
 #toast button{color:#ffd566;font-weight:700;min-width:76px;height:44px}
-@media (max-width:350px){.q{width:92px}.p{width:46px}.s{width:48px}.n{width:24px!important}}
+@media (max-width:350px){.q{width:92px}.p{width:60px}.s{width:44px}.n{width:24px!important}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <header><h1 id="ttl">รับของเข้าครัว</h1><label class="date" id="dateL"><span id="dateT"></span><input type="date" id="date" aria-label="วันที่"></label></header>
@@ -130,7 +135,8 @@ let db=(N?parse(N.load(0))||parse(N.load(1)):parse(ls('krua')));
 const first=!db;if(first)db=fresh();
 const write=()=>{const s=JSON.stringify(db);return N?N.save(s):ls('krua',s)};
 if(first)write();
-let draft={in:{},out:{}};try{const d=JSON.parse(ls(DK));if(d&&d.in&&d.out)draft=d}catch(e){}
+let draft={in:{},out:{},pr:{}};try{const d=JSON.parse(ls(DK));if(d&&d.in&&d.out)draft=d}catch(e){}
+draft.pr=draft.pr||{};
 let tab='in',day=null,mode='m',cur=today().slice(0,7);
 const stock=()=>{const m={};db.recs.forEach(r=>r.lines.forEach(l=>{m[l.id]=r3((m[l.id]||0)+(r.type==='out'?-l.qty:l.qty))}));return m};
 // เปลี่ยนข้อมูล: ตรวจสต๊อกไม่ติดลบ, บันทึกลงเครื่อง, ถ้าไม่สำเร็จคืนค่าเดิม
@@ -144,38 +150,54 @@ const toast=(m,undo)=>{clearTimeout(tm);$('toast').innerHTML='<span>'+esc(m)+'</
   tm=setTimeout(()=>$('toast').hidden=true,undo?6000:3500)};
 const lineSum=r=>r2(r.lines.reduce((a,l)=>a+r2(l.qty*l.price),0));
 
+const pr=i=>{const v=draft.pr[i.id];return v==null?i.price:num(v)};
+const UNITS=['กก.','กรัม','ถุง','ขวด','ลิตร','แพ็ค','ชิ้น','กล่อง'];
 function form(){
   const s=stock(),o=tab==='out';
-  $('view').innerHTML=(late()?'<button class="late" data-x="save">ไม่ได้สำรองข้อมูลเกิน 30 วัน แตะเพื่อสำรอง</button>':'')+'<table class="sheetT"><thead><tr><th class="n">ที่</th><th class="i">รายการ</th><th class="p">ราคา/<br>หน่วย</th><th class="s">สต๊อก</th><th class="q">'+(o?'จำนวน<br>ที่เบิก':'จำนวน<br>ที่รับ')+'</th></tr></thead><tbody>'+
-  db.items.map((i,k)=>i.name?'<tr data-i="'+k+'"><td class="n">'+(k+1)+'</td><td class="i"><button class="nm" data-edit="'+k+'">'+esc(i.name)+'<small class="hot" data-sub></small></button></td><td class="p">'+fb(i.price)+'<small>/'+esc(i.unit)+'</small></td><td class="s"><b data-st></b><small data-was></small></td><td class="q"><div class="qty"><input inputmode="decimal" enterkeyhint="next" autocomplete="off" maxlength="8" placeholder="0" aria-label="จำนวน'+esc(i.name)+'" value="'+esc(draft[tab][i.id]||'')+'"><button data-plus aria-label="เพิ่ม'+esc(i.name)+' 1 '+esc(i.unit)+'">+</button></div></td></tr>'
-   :'<tr class="blank"><td class="n">'+(k+1)+'</td><td class="i" colspan="4"><button class="nm" data-edit="'+k+'">แตะเพื่อเพิ่มรายการ</button></td></tr>').join('')+'</tbody></table><button class="more" id="more">เพิ่มแถวว่าง</button>';
-  $('more').onclick=()=>{const e=commit(()=>db.items.push(blank()));if(e)toast(e);form();$('main').scrollTop=1e6};
+  const rows=db.items.map((i,k)=>({i,k})).filter(r=>!o||r.i.name&&((s[r.i.id]||0)>0||draft.out[r.i.id]));
+  const hid=o?db.items.filter(i=>i.name).length-rows.length:0;
+  let h=late()?'<button class="late" data-x="save">ไม่ได้สำรองข้อมูลเกิน 30 วัน แตะเพื่อสำรอง</button>':'';
+  if(o&&!rows.length){$('view').innerHTML=h+'<div class="empty">ยังไม่มีของในสต๊อก<br>บันทึกที่หน้า "รับของ" ก่อน แล้วรายการจะมาที่นี่เอง</div>';calc(s);return}
+  h+='<table class="sheetT"><thead><tr><th class="n">ที่</th><th class="i">รายการ</th><th class="p">'+(o?'หน่วย':'ราคา/<br>หน่วย')+'</th><th class="s">สต๊อก</th><th class="q">'+(o?'จำนวน<br>ที่เบิก':'จำนวน<br>ที่รับ')+'</th></tr></thead><tbody>'+
+  rows.map(({i,k},n)=>i.name?'<tr data-i="'+k+'"><td class="n">'+(n+1)+'</td><td class="i"><button class="nm" data-edit="'+k+'">'+esc(i.name)+'<small data-sub></small></button></td><td class="p">'+
+    (o?'<button class="un" data-edit="'+k+'" aria-label="เปลี่ยนหน่วย'+esc(i.name)+'">'+esc(i.unit)+'</button>'
+      :'<input class="pr" inputmode="decimal" autocomplete="off" maxlength="8" aria-label="ราคาต่อหน่วย'+esc(i.name)+'" value="'+esc(draft.pr[i.id]!=null?draft.pr[i.id]:i.price)+'"><small>/'+esc(i.unit)+'</small>')+
+    '</td><td class="s"><b data-st></b><small data-was></small></td><td class="q"><div class="qty"><input inputmode="decimal" enterkeyhint="next" autocomplete="off" maxlength="8" placeholder="0" aria-label="จำนวน'+esc(i.name)+'" value="'+esc(draft[tab][i.id]||'')+'"><button data-plus aria-label="เพิ่ม'+esc(i.name)+' 1 '+esc(i.unit)+'">+</button></div></td></tr>'
+   :'<tr class="blank"><td class="n">'+(k+1)+'</td><td class="i" colspan="4"><button class="nm" data-edit="'+k+'">แตะเพื่อเพิ่มรายการ</button></td></tr>').join('')+'</tbody></table>'+
+  (o?(hid?'<p class="hint">แสดงเฉพาะของที่มีในสต๊อก ซ่อน '+hid+' รายการที่หมด</p>':''):'<button class="more" id="more">เพิ่มแถวว่าง</button>');
+  $('view').innerHTML=h;
+  if(!o)$('more').onclick=()=>{const e=commit(()=>db.items.push(blank()));if(e)toast(e);form();$('main').scrollTop=1e6};
   calc(s);
 }
 function calc(s){
   s=s||stock();let t=0,n=0,bad='';const o=tab==='out';
   document.querySelectorAll('tr[data-i]').forEach(tr=>{
-    const i=db.items[tr.dataset.i],raw=tr.querySelector('input').value,q=raw.trim()?num(raw):0,h=s[i.id]||0,on=q>0,a=r3(h+(o?-1:1)*(q||0));
+    const i=db.items[tr.dataset.i],raw=tr.querySelector('.qty input').value,q=raw.trim()?num(raw):0,h=s[i.id]||0,on=q>0,a=r3(h+(o?-1:1)*(q||0));
+    const pe=tr.querySelector('.pr'),p=pe?(pe.value.trim()?num(pe.value):null):i.price;
     tr.className=on?'on':'';
-    if(q===null)bad='จำนวน'+i.name+'ไม่ใช่ตัวเลข';else if(a<0&&!bad)bad=i.name+'มีแค่ '+fq(h)+' '+i.unit;
-    if(on){n++;t+=r2(q*i.price)}
-    tr.querySelector('[data-sub]').textContent=on?fb(q*i.price)+' บาท':'';
+    if(pe)pe.classList.toggle('chg',p!==null&&p!==i.price);
+    if(q===null)bad=bad||'จำนวน'+i.name+'ไม่ใช่ตัวเลข';else if(on&&p===null)bad=bad||'ราคา'+i.name+'ไม่ใช่ตัวเลข';else if(a<0)bad=bad||i.name+'มีแค่ '+fq(h)+' '+i.unit;
+    if(on){n++;t+=r2(q*(p||0))}
+    const sb=tr.querySelector('[data-sub]');sb.textContent=on?fb(q*(p||0))+' บาท':o?fb(i.price)+' บาท/'+i.unit:'';sb.className=on?'hot':'';
     const st=tr.querySelector('[data-st]');st.textContent=fq(a);st.className=on?'hot':'';
     tr.querySelector('[data-was]').textContent=on?'เดิม '+fq(h):'';
   });
-  $('totL').textContent=bad||(o?'มูลค่าของที่เบิก':'รวมราคาครั้งนี้')+(n?' ('+n+' รายการ)':'');
+  $('totL').textContent=bad||(o?'มูลค่าที่เบิก (ราคารับล่าสุด)':'รวมราคาครั้งนี้')+(n?' ('+n+' รายการ)':'');
   $('tot').innerHTML=fb(t)+'<span>บาท</span>';$('tot').className=fb(t).length>8?'l':'';
   $('save').textContent=o?'บันทึกการเบิก':'บันทึกรับของ';$('save').disabled=!n||!!bad;
 }
-const keep=()=>{document.querySelectorAll('tr[data-i]').forEach(tr=>{const id=db.items[tr.dataset.i].id,v=tr.querySelector('input').value;if(v)draft[tab][id]=v;else delete draft[tab][id]});ls(DK,JSON.stringify(draft))};
+const keep=()=>{document.querySelectorAll('tr[data-i]').forEach(tr=>{const it=db.items[tr.dataset.i],v=tr.querySelector('.qty input').value,pe=tr.querySelector('.pr');
+  if(v)draft[tab][it.id]=v;else delete draft[tab][it.id];
+  if(pe){if(pe.value.trim()===String(it.price))delete draft.pr[it.id];else draft.pr[it.id]=pe.value}});ls(DK,JSON.stringify(draft))};
 $('save').onclick=()=>{
-  const t=tab,lines=db.items.filter(i=>i.name&&num(draft[t][i.id]||'')>0).map(i=>({id:i.id,name:i.name,unit:i.unit,price:i.price,qty:num(draft[t][i.id])}));
-  if(!lines.length)return;
-  const rec={id:uid(),type:t,date:day||today(),ts:Date.now(),lines},e=commit(()=>db.recs.push(rec));
+  const t=tab,lines=db.items.filter(i=>i.name&&num(draft[t][i.id]||'')>0).map(i=>({id:i.id,name:i.name,unit:i.unit,price:t==='in'?pr(i):i.price,qty:num(draft[t][i.id])}));
+  if(!lines.length||lines.some(l=>l.price===null))return;
+  // ราคาที่รับครั้งนี้กลายเป็นราคาล่าสุด ใช้กับหน้าเบิกและการรับครั้งหน้า
+  const rec={id:uid(),type:t,date:day||today(),ts:Date.now(),lines},e=commit(()=>{db.recs.push(rec);if(t==='in')lines.forEach(l=>{db.items.find(i=>i.id===l.id).price=l.price})});
   if(e){toast(e);return}
-  const old=draft[t];draft[t]={};ls(DK,JSON.stringify(draft));day=null;
+  const old=draft[t],op=Object.assign({},draft.pr);draft[t]={};if(t==='in')lines.forEach(l=>delete draft.pr[l.id]);ls(DK,JSON.stringify(draft));day=null;
   if(document.activeElement)document.activeElement.blur();render();$('main').scrollTop=0;
-  toast((t==='in'?'บันทึกรับของแล้ว ':'บันทึกการเบิกแล้ว ')+fb(lineSum(rec))+' บาท',()=>{draft[t]=old;ls(DK,JSON.stringify(draft))});
+  toast((t==='in'?'บันทึกรับของแล้ว ':'บันทึกการเบิกแล้ว ')+fb(lineSum(rec))+' บาท',()=>{draft[t]=old;draft.pr=op;ls(DK,JSON.stringify(draft))});
 };
 function hist(){
   const y=cur.slice(0,4),key=mode==='m'?cur:y,rs=db.recs.filter(r=>r.date.indexOf(key)===0).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.ts-a.ts);
@@ -203,7 +225,7 @@ const late=()=>{if(N||!db.recs.length)return false;const t=+ls('krua-bk')||Math.
 window.onExported=ok=>toast(ok?'บันทึกไฟล์แล้ว':'บันทึกไฟล์ไม่สำเร็จ ลองเลือกที่เก็บอื่น');
 window.onImport=t=>{const d=parse(t);if(!d){toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของครัวของฉัน');return}
   open('<h2>กู้คืนข้อมูลจากไฟล์นี้</h2><p>ในไฟล์มี '+d.recs.length+' บันทึก จะแทนที่ข้อมูลในเครื่องตอนนี้ซึ่งมี '+db.recs.length+' บันทึก</p><div class="btns"><button data-close>ยกเลิก</button><button class="go" id="ok">กู้คืน</button></div>');
-  $('ok').onclick=()=>{const e=commit(()=>{db=d});close();if(!e){draft={in:{},out:{}};ls(DK,JSON.stringify(draft))}render();toast(e||'กู้คืนข้อมูลแล้ว',!e)}};
+  $('ok').onclick=()=>{const e=commit(()=>{db=d});close();if(!e){draft={in:{},out:{},pr:{}};ls(DK,JSON.stringify(draft))}render();toast(e||'กู้คืนข้อมูลแล้ว',!e)}};
 const csv=()=>{const c=v=>{v=String(v);if(/^[=+\-@]/.test(v)&&isNaN(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   return '﻿'+[['วันที่','ประเภท','รายการ','จำนวน','หน่วย','ราคาต่อหน่วย','รวมเงิน']].concat(...db.recs.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts).map(r=>r.lines.map(l=>[r.date,{in:'รับของ',out:'เบิกใช้',adj:'ปรับยอด'}[r.type],l.name,l.qty,l.unit,r.type==='adj'?'':l.price,r.type==='adj'?'':r2(l.qty*l.price)]))).map(r=>r.map(c).join(',')).join('\r\n')};
 
@@ -212,11 +234,13 @@ $('dim').onclick=e=>{if(e.target===$('dim')||e.target.closest('[data-close]'))cl
 const fail=m=>{let p=$('dlg').querySelector('.err');if(!p){p=document.createElement('p');p.className='err';$('dlg').querySelector('.btns').before(p)}p.textContent=m};
 function editItem(k){
   const i=db.items[k],h=stock()[i.id]||0,is=!!i.name;
-  open('<h2>'+(is?'แก้ไขรายการ':'เพิ่มรายการที่ '+(k+1))+'</h2><label class="f">ชื่อสินค้า<input id="fn" maxlength="40" autocomplete="off" value="'+esc(i.name)+'"></label><div class="two"><label class="f">ราคาต่อหน่วย (บาท)<input id="fp" inputmode="decimal" value="'+(is?i.price:'')+'"></label><label class="f">หน่วย<input id="fu" maxlength="10" placeholder="ถุง ขวด กก." value="'+esc(i.unit)+'"></label></div><label class="f">'+(is?'จำนวนในสต๊อกที่นับได้จริง':'ของที่มีอยู่แล้วในสต๊อก')+'<input id="fs" inputmode="decimal" value="'+h+'"></label><small>ราคาใหม่ใช้กับครั้งต่อไป บันทึกเก่าไม่เปลี่ยน</small><div class="btns">'+(is?'<button class="bad" id="del">ลบรายการ</button>':'<button data-close>ยกเลิก</button>')+'<button class="go" id="ok">บันทึก</button></div>');
+  open('<h2>'+(is?'แก้ไขรายการ':'เพิ่มรายการที่ '+(k+1))+'</h2><label class="f">ชื่อสินค้า<input id="fn" maxlength="40" autocomplete="off" value="'+esc(i.name)+'"></label><div class="two"><label class="f">ราคารับล่าสุดต่อหน่วย (บาท)<input id="fp" inputmode="decimal" value="'+(is?i.price:'')+'"></label><label class="f">หน่วย<input id="fu" maxlength="10" placeholder="ถุง ขวด กก." value="'+esc(i.unit)+'"></label></div><div class="chips">'+UNITS.map(u=>'<button data-u="'+u+'" aria-pressed="'+(u===i.unit)+'">'+u+'</button>').join('')+'</div><label class="f">'+(is?'จำนวนในสต๊อกที่นับได้จริง':'ของที่มีอยู่แล้วในสต๊อก')+'<input id="fs" inputmode="decimal" value="'+h+'"></label><small>ถ้าเปลี่ยนหน่วย ให้แก้ราคาและสต๊อกให้ตรงกับหน่วยใหม่ด้วย บันทึกเก่าไม่เปลี่ยน</small><div class="btns">'+(is?'<button class="bad" id="del">ลบรายการ</button>':'<button data-close>ยกเลิก</button>')+'<button class="go" id="ok">บันทึก</button></div>');
   if(!is)$('fn').focus();
+  const cs=$('dlg').querySelectorAll('[data-u]'),mark=()=>cs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===$('fu').value.trim()));
+  cs.forEach(b=>b.onclick=()=>{$('fu').value=b.dataset.u;mark()});$('fu').oninput=mark;
   $('ok').onclick=()=>{const n=$('fn').value.trim(),p=num($('fp').value),u=$('fu').value.trim()||'หน่วย',s=num($('fs').value);
     if(!n)return fail('ใส่ชื่อสินค้า');if(p===null)return fail('ใส่ราคาเป็นตัวเลข');if(s===null)return fail('ใส่จำนวนในสต๊อกเป็นตัวเลข');
-    const e=commit(()=>{const x=db.items[k];x.name=n;x.price=p;x.unit=u;const d=r3(s-h);if(d)db.recs.push({id:uid(),type:'adj',date:today(),ts:Date.now(),lines:[{id:x.id,name:n,unit:u,price:p,qty:d}]})});
+    const e=commit(()=>{const x=db.items[k];delete draft.pr[x.id];ls(DK,JSON.stringify(draft));x.name=n;x.price=p;x.unit=u;const d=r3(s-h);if(d)db.recs.push({id:uid(),type:'adj',date:today(),ts:Date.now(),lines:[{id:x.id,name:n,unit:u,price:p,qty:d}]})});
     if(e)return fail(e);close();render();toast('บันทึกรายการแล้ว',true)};
   if(is)$('del').onclick=()=>{const e=commit(()=>{db.items[k]=blank()});if(e)return fail(e);close();render();toast('ลบ'+i.name+'แล้ว ประวัติเก่ายังอยู่',true)};
 }
@@ -241,7 +265,10 @@ $('date').onchange=e=>{const v=e.target.value;day=v&&v<today()?v:null;render()};
 $('date').onclick=e=>{try{if(!IOS)e.target.showPicker()}catch(_){}};
 $('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.t;if(tab==='hist')cur=today().slice(0,7);render();$('main').scrollTop=0};
 $('view').oninput=e=>{if(e.target.closest('tr[data-i]')){keep();calc()}};
-$('view').onkeydown=e=>{if(e.key==='Enter'&&e.target.closest('.qty')&&e.target.tagName==='INPUT'){e.preventDefault();const a=[...$('view').querySelectorAll('.qty input')],n=a[a.indexOf(e.target)+1];n?n.focus():e.target.blur()}};
+$('view').onkeydown=e=>{if(e.key!=='Enter'||e.target.tagName!=='INPUT'||!e.target.closest('tr[data-i]'))return;e.preventDefault();
+  if(e.target.classList.contains('pr')){e.target.closest('tr').querySelector('.qty input').focus();return}
+  const a=[...$('view').querySelectorAll('.qty input')],n=a[a.indexOf(e.target)+1];n?n.focus():e.target.blur()};
+$('view').addEventListener('focusin',e=>{if(e.target.classList.contains('pr'))setTimeout(()=>{try{e.target.select()}catch(_){}},0)});
 $('view').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if('plus' in d){const i=b.previousSibling;i.value=r3((num(i.value)||0)+1);keep();calc()}
   else if(d.edit)editItem(+d.edit);else if(d.rec)editRec(d.rec);
